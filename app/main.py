@@ -39,6 +39,11 @@ def create_app(redis: Redis = None) -> FastAPI:
         generations._account_store = state["account_store"]
         generations._verify_api_key = verify
 
+        from app.api import admin
+        admin._account_store = state["account_store"]
+        admin._api_key_store = state["api_key_store"]
+        admin._verify_api_key = verify
+
         # Try to import celery task (will fail in tests, that's OK)
         try:
             from app.worker.tasks import generate_video_task
