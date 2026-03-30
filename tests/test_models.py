@@ -23,15 +23,40 @@ class TestGenerationRequest:
 
     def test_default_values(self):
         req = GenerationRequest(
-            model="seedance-2.0",
-            mode="universal",
             prompt="A dog running",
             reference_images=["https://example.com/img.png"],
         )
+        assert req.model == "seedance-2.0-fast"
+        assert req.mode == "universal"
         assert req.aspect_ratio == "16:9"
-        assert req.duration == 4
+        assert req.duration == 5
         assert req.webhook_url is None
         assert req.jimeng_cookie is None
+
+    def test_all_models_valid(self):
+        for model in ["seedance-2.0-fast", "seedance-2.0", "seedance-1.5-pro", "seedance-1.0", "seedance-1.0-fast"]:
+            req = GenerationRequest(model=model, prompt="test", reference_images=["https://example.com/img.png"])
+            assert req.model == model
+
+    def test_all_ratios_valid(self):
+        for ratio in ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]:
+            req = GenerationRequest(prompt="test", aspect_ratio=ratio, reference_images=["https://example.com/img.png"])
+            assert req.aspect_ratio == ratio
+
+    def test_duration_range(self):
+        for d in [4, 10, 15]:
+            req = GenerationRequest(prompt="test", duration=d, reference_images=["https://example.com/img.png"])
+            assert req.duration == d
+
+    def test_invalid_duration(self):
+        with pytest.raises(ValueError):
+            GenerationRequest(prompt="test", duration=3, reference_images=["https://example.com/img.png"])
+        with pytest.raises(ValueError):
+            GenerationRequest(prompt="test", duration=16, reference_images=["https://example.com/img.png"])
+
+    def test_invalid_aspect_ratio(self):
+        with pytest.raises(ValueError):
+            GenerationRequest(prompt="test", aspect_ratio="2:1", reference_images=["https://example.com/img.png"])
 
     def test_invalid_model(self):
         with pytest.raises(ValueError):

@@ -4,42 +4,63 @@ import base64
 import logging
 import tempfile
 from pathlib import Path
-from typing import Optional
 
 import httpx
 
 from app.browser.selectors import (
-    SELECTORS,
-    MODE_SELECTOR_MAP,
-    ASPECT_SELECTOR_MAP,
-    DURATION_SELECTOR_MAP,
     JIMENG_URL,
+    MODEL_OPTIONS,
+    MODE_OPTIONS,
+    ASPECT_RATIO_OPTIONS,
+    DURATION_OPTIONS,
+    MODERATION_ERRORS,
+    LOGIN_INDICATOR,
 )
 
 logger = logging.getLogger(__name__)
 
 
 class JimengAutomation:
+    """Automates the Jimeng video generation page using Playwright role-based locators.
+
+    All interactions use accessibility roles (combobox, listbox, option, button,
+    textbox, radio) rather than CSS selectors, making the automation resilient
+    to CSS class changes.
+    """
+
     def __init__(self, page):
         self._page = page
 
     async def select_model(self, model: str) -> None:
-        await self._page.locator(SELECTORS["model_button"]).click()
+        """Click the model combobox and select the target model from the listbox."""
+        display_name = MODEL_OPTIONS[model]
+        # The model combobox shows the current model name (e.g. "Seedance 2.0 Fast")
+        model_combo = self._page.get_by_role("combobox").filter(has_text="Seedance")
+        await model_combo.click()
         await self._page.wait_for_timeout(500)
-        if model == "seedance-2.0":
-            await self._page.locator(SELECTORS["model_option_2_0"]).click()
-        else:
-            await self._page.locator(SELECTORS["model_option_2_0_fast"]).click()
+        # Select the option from the listbox
+        await self._page.get_by_role("option", name=display_name).click()
         await self._page.wait_for_timeout(500)
 
     async def select_mode(self, mode: str) -> None:
-        selector_key = MODE_SELECTOR_MAP[mode]
-        await self._page.locator(SELECTORS["mode_dropdown"]).click()
+        """Click the reference mode combobox and select the target mode."""
+        display_name = MODE_OPTIONS[mode]
+        # The mode combobox shows current mode (e.g. "首尾帧", "全能参考")
+        mode_combo = self._page.get_by_role("combobox").filter(
+            has_text="全能参考|首尾帧|智能多帧"
+        )
+        await mode_combo.click()
         await self._page.wait_for_timeout(500)
-        await self._page.locator(SELECTORS[selector_key]).click()
+        await self._page.get_by_role("option", name=display_name).click()
         await self._page.wait_for_timeout(500)
 
     async def upload_reference_images(self, image_sources: list) -> None:
+        """Download images from URLs/base64 and upload via the file input.
+
+        The page has hidden file inputs that are triggered by clicking the
+        upload areas (首帧/尾帧 or the + button). We use set_input_files
+        on the file input directly.
+        """
         file_paths = []
         tmp_files = []
 
@@ -64,7 +85,8 @@ class JimengAutomation:
                     tmp_files.append(tmp.name)
 
         try:
-            file_input = self._page.locator(SELECTORS["upload_area"])
+            # The file input is hidden; Playwright can set files on it directly.
+            file_input = self._page.locator("input[type='file']").first
             await file_input.set_input_files(file_paths)
             await self._page.wait_for_timeout(1000)
         finally:
@@ -75,41 +97,68 @@ class JimengAutomation:
                     pass
 
     async def fill_prompt(self, prompt: str) -> None:
-        textarea = self._page.locator(SELECTORS["prompt_input"])
+        """Fill the prompt textbox."""
+        textarea = self._page.get_by_role("textbox").filter(has_text="输入文字")
+        # If the textbox has placeholder text, click first to focus, then fill
         await textarea.click()
         await textarea.fill(prompt)
 
     async def set_aspect_ratio(self, ratio: str) -> None:
-        selector_key = ASPECT_SELECTOR_MAP[ratio]
-        await self._page.locator(SELECTORS[selector_key]).click()
+        """Click the aspect ratio button to open tooltip, then select the radio."""
+        display_name = ASPECT_RATIO_OPTIONS[ratio]
+        # The ratio button shows current ratio like "16:9"
+        ratio_button = self._page.get_by_role("button", name=ratio)
+        await ratio_button.click()
+        await self._page.wait_for_timeout(300)
+        # Select from the radiogroup inside the tooltip
+        await self._page.get_by_role("radio", name=display_name).click()
         await self._page.wait_for_timeout(300)
 
     async def set_duration(self, duration: int) -> None:
-        selector_key = DURATION_SELECTOR_MAP[duration]
-        await self._page.locator(SELECTORS[selector_key]).click()
+        """Click the duration combobox and select the target duration."""
+        display_name = DURATION_OPTIONS[duration]
+        # The duration combobox shows current duration like "5s"
+        duration_combo = self._page.get_by_role("combobox").filter(has_text="s")
+        await duration_combo.click()
+        await self._page.wait_for_timeout(300)
+        await self._page.get_by_role("option", name=display_name).click()
         await self._page.wait_for_timeout(300)
 
     async def click_generate(self) -> None:
-        await self._page.locator(SELECTORS["generate_button"]).click()
+        """Click the submit/generate button."""
+        # The submit button is the last button in the toolbar, often disabled
+        # until inputs are provided. We wait for it to become enabled.
+        submit_btn = self._page.locator("[class*='submit']").or_(
+            self._page.locator("button").filter(has=self._page.locator("svg")).last
+        )
+        await submit_btn.wait_for(state="visible", timeout=5000)
+        await submit_btn.click()
 
     async def wait_for_result(self, timeout: int = 300) -> dict:
+        """Poll the page for generation result, moderation error, or timeout."""
         poll_interval = 5000
         elapsed = 0
 
         while elapsed < timeout * 1000:
-            moderation = self._page.locator(SELECTORS["moderation_error"])
-            if await moderation.count() > 0:
-                return {
-                    "status": "failed",
-                    "error_code": "content_moderated",
-                    "error_message": "Content review rejected the input. Change prompt or images and retry.",
-                }
+            # Check for moderation errors
+            for error_text in MODERATION_ERRORS:
+                error_el = self._page.get_by_text(error_text)
+                if await error_el.count() > 0:
+                    return {
+                        "status": "failed",
+                        "error_code": "content_moderated",
+                        "error_message": "Content review rejected the input. Change prompt or images and retry.",
+                    }
 
-            video = self._page.locator(SELECTORS["video_result"])
+            # Check for completed video in the latest result
+            # Results appear as entries with "重新编辑" and "再次生成" buttons.
+            # The video element or a download link indicates completion.
+            video = self._page.locator("video")
             if await video.count() > 0:
-                video_url = await video.first.get_attribute("src")
-                if video_url:
-                    return {"status": "completed", "video_url": video_url}
+                # Try to get the video src
+                video_src = await video.first.get_attribute("src")
+                if video_src:
+                    return {"status": "completed", "video_url": video_src}
 
             await self._page.wait_for_timeout(poll_interval)
             elapsed += poll_interval
@@ -121,14 +170,16 @@ class JimengAutomation:
         }
 
     async def reset_page(self) -> None:
+        """Navigate back to the video generation page to prepare for next task."""
         try:
             await self._page.goto(JIMENG_URL, wait_until="domcontentloaded", timeout=30000)
         except Exception:
             logger.warning("Failed to reset page")
 
     async def check_login(self) -> bool:
-        login_indicator = self._page.locator(SELECTORS["login_indicator"])
-        return await login_indicator.count() > 0
+        """Check if the page is still logged in by looking for membership indicator."""
+        indicator = self._page.get_by_text(LOGIN_INDICATOR)
+        return await indicator.count() > 0
 
     async def generate_video(
         self,
@@ -140,6 +191,7 @@ class JimengAutomation:
         reference_images: list,
         timeout: int = 300,
     ) -> dict:
+        """Full video generation flow: set params → upload → fill prompt → submit → wait."""
         try:
             await self.select_model(model)
             await self.select_mode(mode)

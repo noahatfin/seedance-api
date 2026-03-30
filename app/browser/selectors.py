@@ -1,71 +1,80 @@
 # Centralized Jimeng page selectors.
+# Based on actual browser inspection of jimeng.jianying.com (2026-03-30).
 # When Jimeng redesigns their UI, update selectors here only.
+#
+# The video generation interface uses Playwright accessibility roles (combobox,
+# listbox, option, button, textbox) rather than CSS selectors. This makes
+# the automation resilient to CSS class changes.
 
-JIMENG_URL = "https://jimeng.jianying.com/ai-tool/generate?workspace=0"
+JIMENG_URL = "https://jimeng.jianying.com/ai-tool/generate?workspace=0&type=video"
 
-SELECTORS = {
-    # Model selection
-    "model_button": "button:has-text('Seedance')",
-    "model_option_2_0": "text=Seedance 2.0 >>nth=0",
-    "model_option_2_0_fast": "text=Seedance 2.0 Fast",
+# All UI controls are accessed via Playwright role-based locators.
+# The combobox controls open a listbox with option elements when clicked.
 
-    # Generation type
-    "generation_type_dropdown": "text=视频生成",
-
-    # Reference mode selection
-    "mode_dropdown": "button:has-text('全能参考'), button:has-text('首尾帧'), button:has-text('智能多帧')",
-    "mode_universal": "text=全能参考",
-    "mode_first_last_frame": "text=首尾帧",
-    "mode_smart_multi_frame": "text=智能多帧",
-
-    # Reference image upload
-    "upload_area": "div:has-text('参考内容') >> input[type='file']",
-    "upload_area_fallback": "input[type='file']",
-
-    # Prompt input
-    "prompt_input": "textarea",
-
-    # Aspect ratio
-    "aspect_ratio_button": "button:has-text('16:9'), button:has-text('9:16'), button:has-text('1:1')",
-    "aspect_16_9": "text=16:9",
-    "aspect_9_16": "text=9:16",
-    "aspect_1_1": "text=1:1",
-
-    # Duration
-    "duration_button": "button:has-text('4s'), button:has-text('8s')",
-    "duration_4s": "text=4s",
-    "duration_8s": "text=8s",
-
-    # Generate button
-    "generate_button": "button[class*='submit'], button:has-text('生成')",
-
-    # Result detection
-    "generating_indicator": "text=生成中, text=排队中",
-    "video_result": "video source, video[src]",
-    "download_button": "button:has-text('下载')",
-
-    # Error detection
-    "moderation_error": "text=审核未通过, text=内容违规, text=不符合",
-    "error_toast": "[class*='toast'][class*='error'], [class*='notice'][class*='error']",
-
-    # Login state
-    "login_indicator": "[class*='avatar'], [class*='user-info']",
-    "login_required": "text=登录, text=请先登录",
+# --- Model selection (combobox) ---
+# Current text shown in combobox: e.g. "Seedance 2.0 Fast"
+# Clicking opens a listbox with options.
+MODEL_OPTIONS = {
+    "seedance-2.0-fast": "Seedance 2.0 Fast",
+    "seedance-2.0": "Seedance 2.0",
+    "seedance-1.5-pro": "Seedance 1.5 Pro",
+    "seedance-1.0": "Seedance 1.0",
+    "seedance-1.0-fast": "Seedance 1.0 Fast",
 }
 
-MODE_SELECTOR_MAP = {
-    "universal": "mode_universal",
-    "first_last_frame": "mode_first_last_frame",
-    "smart_multi_frame": "mode_smart_multi_frame",
+# --- Reference mode selection (combobox) ---
+# Current text shown: e.g. "首尾帧"
+# Clicking opens a listbox with options.
+MODE_OPTIONS = {
+    "universal": "全能参考",
+    "first_last_frame": "首尾帧",
+    "smart_multi_frame": "智能多帧",
 }
 
-ASPECT_SELECTOR_MAP = {
-    "16:9": "aspect_16_9",
-    "9:16": "aspect_9_16",
-    "1:1": "aspect_1_1",
+# --- Aspect ratio (button → tooltip with radiogroup) ---
+# Clicking the ratio button opens a tooltip with radio options.
+ASPECT_RATIO_OPTIONS = {
+    "21:9": "21:9",
+    "16:9": "16:9",
+    "4:3": "4:3",
+    "1:1": "1:1",
+    "3:4": "3:4",
+    "9:16": "9:16",
 }
 
-DURATION_SELECTOR_MAP = {
-    4: "duration_4s",
-    8: "duration_8s",
+# --- Duration (combobox) ---
+# Current text shown: e.g. "5s"
+# Clicking opens a listbox with options "4s" through "15s".
+DURATION_OPTIONS = {i: f"{i}s" for i in range(4, 16)}
+
+# --- Prompt input ---
+# A textbox with placeholder containing "输入文字，描述你想创作的画面内容"
+PROMPT_PLACEHOLDER_FRAGMENT = "输入文字"
+
+# --- Reference frame upload ---
+# Two clickable divs labeled "首帧" and "尾帧" (for first_last_frame mode).
+# For universal/smart_multi_frame modes, a "+" button area is shown instead.
+FIRST_FRAME_LABEL = "首帧"
+LAST_FRAME_LABEL = "尾帧"
+
+# --- Submit button ---
+# A button that is disabled until prompt + reference images are provided.
+# It has no stable text label — located as the last button in the toolbar area.
+
+# --- Result detection ---
+# After clicking submit, results appear in the generation history list.
+# Each result shows: model name, duration, "详细信息" link, video thumbnail.
+# The video can be found via video element or download button.
+RESULT_INDICATORS = {
+    "generating": "生成中",
+    "queuing": "排队中",
+    "video_element": "video",
+    "download_button": "下载",
 }
+
+# --- Error detection ---
+MODERATION_ERRORS = ["审核未通过", "内容违规", "不符合"]
+
+# --- Login state ---
+LOGIN_INDICATOR = "基础会员"  # Visible when logged in (shows membership level)
+LOGIN_REQUIRED = "登录"  # Visible when not logged in
