@@ -100,7 +100,11 @@ async def _run_generate_video(task_id: str) -> None:
         )
 
         if result["status"] == "completed":
-            await _task_store.update(task_id, status="completed", video_url=result["video_url"])
+            await _task_store.update(
+                task_id,
+                status="completed",
+                video_url=result.get("video_url", ""),
+            )
         else:
             await _task_store.update(
                 task_id,

@@ -78,3 +78,20 @@ MODERATION_ERRORS = ["审核未通过", "内容违规", "不符合"]
 # --- Login state ---
 LOGIN_INDICATOR = "基础会员"  # Visible when logged in (shows membership level)
 LOGIN_REQUIRED = "登录"  # Visible when not logged in
+
+# --- Internal API endpoints ---
+# These are called directly using the browser session cookies, bypassing DOM interaction.
+JIMENG_API_BASE = "https://jimeng.jianying.com"
+JIMENG_API_PARAMS = "aid=513695&web_version=7.5.0&da_version=3.3.12&aigc_features=app_lip_sync"
+
+API_ENDPOINTS = {
+    "get_history_queue_info": f"{JIMENG_API_BASE}/mweb/v1/get_history_queue_info?{JIMENG_API_PARAMS}",
+    "get_history_by_ids": f"{JIMENG_API_BASE}/mweb/v1/get_history_by_ids?{JIMENG_API_PARAMS}&device_platform=web&region=cn",
+    "user_credit": f"{JIMENG_API_BASE}/commerce/v1/benefits/user_credit",
+}
+
+# --- Status codes ---
+TASK_STATUS_GENERATING = 0
+ITEM_STATUS_COMPLETED = 144
+REVIEW_STATUS_APPROVED = 1
+QUEUE_STATUS_RENDERING = 2
