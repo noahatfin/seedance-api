@@ -42,6 +42,7 @@ def create_app(redis: Redis = None) -> FastAPI:
         from app.api import admin
         admin._account_store = state["account_store"]
         admin._api_key_store = state["api_key_store"]
+        admin._task_store = state["task_store"]
         admin._verify_api_key = verify
 
         # Try to import celery task (will fail in tests, that's OK)

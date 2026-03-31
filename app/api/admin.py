@@ -9,6 +9,7 @@ router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 _account_store = None
 _api_key_store = None
+_task_store = None
 _verify_api_key = None
 
 
@@ -78,3 +79,44 @@ async def revoke_api_key(key_id: str, key_data: dict = Depends(_auth_dep)):
     await _require_admin(key_data)
     await _api_key_store.revoke(key_id)
     return Response(status_code=204)
+
+
+@router.get("/stats")
+async def get_stats(key_data: dict = Depends(_auth_dep)):
+    await _require_admin(key_data)
+
+    accounts = await _account_store.list()
+    acc_stats = {"total": 0, "healthy": 0, "unhealthy": 0, "low_credits": 0}
+    total_credits = 0
+    for acc in accounts:
+        acc_stats["total"] += 1
+        status = acc.get("status", "healthy")
+        if status in acc_stats:
+            acc_stats[status] += 1
+        credits = acc.get("credits_remaining", "")
+        if credits and credits.isdigit():
+            total_credits += int(credits)
+
+    all_tasks = await _task_store.list_all(limit=10000)
+    task_stats = {"pending": 0, "processing": 0, "completed": 0, "failed": 0}
+    for task in all_tasks:
+        status = task.get("status", "pending")
+        if status in task_stats:
+            task_stats[status] += 1
+
+    return {
+        "accounts": acc_stats,
+        "credits": {"total": total_credits},
+        "tasks": task_stats,
+    }
+
+
+@router.get("/tasks")
+async def list_all_tasks(
+    limit: int = 50,
+    offset: int = 0,
+    status: str = None,
+    key_data: dict = Depends(_auth_dep),
+):
+    await _require_admin(key_data)
+    return await _task_store.list_all(limit=limit, offset=offset, status=status)

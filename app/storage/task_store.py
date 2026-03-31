@@ -82,3 +82,32 @@ class TaskStore:
                 continue
             tasks.append(task)
         return tasks[offset : offset + limit]
+
+    async def list_all(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        status: str | None = None,
+    ) -> list[dict]:
+        """List all tasks across all API keys."""
+        cursor = 0
+        all_task_ids = []
+        while True:
+            cursor, keys = await self._r.scan(cursor, match="tasks_by_key:*", count=100)
+            for key in keys:
+                ids = await self._r.lrange(key, 0, -1)
+                all_task_ids.extend(ids)
+            if cursor == 0:
+                break
+
+        tasks = []
+        for tid in all_task_ids:
+            task = await self.get(tid)
+            if task is None:
+                continue
+            if status and task["status"] != status:
+                continue
+            tasks.append(task)
+
+        tasks.sort(key=lambda t: t.get("created_at", ""), reverse=True)
+        return tasks[offset : offset + limit]
