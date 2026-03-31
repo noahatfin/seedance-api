@@ -147,7 +147,8 @@ class JimengAutomation:
         await self._page.get_by_role("option", name=display_name).click()
         await self._page.wait_for_timeout(500)
 
-    async def upload_reference_images(self, image_sources: list) -> None:
+    async def _download_to_temp(self, image_sources: list) -> tuple[list[str], list[str]]:
+        """Download images from URLs/base64 to temp files. Returns (file_paths, tmp_files)."""
         file_paths = []
         tmp_files = []
 
@@ -171,21 +172,68 @@ class JimengAutomation:
                     file_paths.append(tmp.name)
                     tmp_files.append(tmp.name)
 
+        return file_paths, tmp_files
+
+    def _cleanup_temp_files(self, tmp_files: list[str]) -> None:
+        for f in tmp_files:
+            try:
+                Path(f).unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    async def upload_reference_images(self, image_sources: list) -> None:
+        """Upload reference images for universal (全能参考) mode.
+
+        Clicks the '参考内容' button to trigger a file chooser dialog,
+        then sets all files at once. Images are auto-numbered as 图片1, 图片2, etc.
+        Use @图片1 in the prompt to reference them.
+        """
+        file_paths, tmp_files = await self._download_to_temp(image_sources)
         try:
-            file_input = self._page.locator("input[type='file']").first
-            await file_input.set_input_files(file_paths)
-            await self._page.wait_for_timeout(1000)
+            file_chooser_promise = self._page.expect_file_chooser()
+            await self._page.get_by_text("参考内容", exact=True).click()
+            file_chooser = await file_chooser_promise
+            await file_chooser.set_files(file_paths)
+            await self._page.wait_for_timeout(2000)
         finally:
-            for f in tmp_files:
-                try:
-                    Path(f).unlink(missing_ok=True)
-                except Exception:
-                    pass
+            self._cleanup_temp_files(tmp_files)
+
+    async def upload_first_frame(self, image_source: str) -> None:
+        """Upload a first frame image for first_last_frame (首尾帧) mode.
+
+        Clicks the '首帧' area to trigger a file chooser, then sets the file.
+        """
+        file_paths, tmp_files = await self._download_to_temp([image_source])
+        try:
+            file_chooser_promise = self._page.expect_file_chooser()
+            await self._page.get_by_text("首帧", exact=True).click()
+            file_chooser = await file_chooser_promise
+            await file_chooser.set_files(file_paths)
+            await self._page.wait_for_timeout(2000)
+        finally:
+            self._cleanup_temp_files(tmp_files)
+
+    async def upload_last_frame(self, image_source: str) -> None:
+        """Upload a last frame image for first_last_frame (首尾帧) mode.
+
+        Clicks the '尾帧' area to trigger a file chooser, then sets the file.
+        """
+        file_paths, tmp_files = await self._download_to_temp([image_source])
+        try:
+            file_chooser_promise = self._page.expect_file_chooser()
+            await self._page.get_by_text("尾帧", exact=True).click()
+            file_chooser = await file_chooser_promise
+            await file_chooser.set_files(file_paths)
+            await self._page.wait_for_timeout(2000)
+        finally:
+            self._cleanup_temp_files(tmp_files)
 
     async def fill_prompt(self, prompt: str) -> None:
-        textarea = self._page.get_by_role("textbox").filter(has_text="输入文字")
-        await textarea.click()
-        await textarea.fill(prompt)
+        """Fill the prompt textbox. Works for both universal and first_last_frame modes."""
+        # The textbox placeholder text differs by mode, so match broadly
+        textbox = self._page.get_by_role("textbox").last
+        await textbox.click()
+        await textbox.fill(prompt)
 
     async def set_aspect_ratio(self, ratio: str) -> None:
         display_name = ASPECT_RATIO_OPTIONS[ratio]
@@ -302,13 +350,28 @@ class JimengAutomation:
         aspect_ratio: str,
         duration: int,
         reference_images: list,
+        first_frame: str | None = None,
+        last_frame: str | None = None,
         timeout: int = 600,
     ) -> dict:
-        """Full flow: set params via UI → submit → poll via API → return result."""
+        """Full flow: set params via UI → upload → submit → poll via API → return result.
+
+        For 'universal' mode: pass reference_images (list of URLs/base64).
+        For 'first_last_frame' mode: pass first_frame and optionally last_frame.
+        For 'smart_multi_frame' mode: pass reference_images.
+        """
         try:
             await self.select_model(model)
             await self.select_mode(mode)
-            await self.upload_reference_images(reference_images)
+
+            if mode == "first_last_frame":
+                if first_frame:
+                    await self.upload_first_frame(first_frame)
+                if last_frame:
+                    await self.upload_last_frame(last_frame)
+            elif reference_images:
+                await self.upload_reference_images(reference_images)
+
             await self.fill_prompt(prompt)
             await self.set_aspect_ratio(aspect_ratio)
             await self.set_duration(duration)
