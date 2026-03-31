@@ -16,3 +16,7 @@ jimeng-*.png
 jimeng-*.md
 test_*.jpg
 test_*.png
+
+# Frontend
+web/node_modules/
+web/dist/
