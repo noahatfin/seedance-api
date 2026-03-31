@@ -47,11 +47,22 @@ export default function Accounts() {
         <h1 className="text-2xl font-bold">Accounts</h1>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-2" />Add Account</Button></DialogTrigger>
-          <DialogContent className="bg-zinc-900 border-zinc-800">
+          <DialogContent className="bg-zinc-900 border-zinc-800 max-w-lg">
             <DialogHeader><DialogTitle>Add Jimeng Account</DialogTitle></DialogHeader>
             <div className="space-y-4">
-              <div><Label>Name</Label><Input value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Account name" className="bg-zinc-800 border-zinc-700" /></div>
-              <div><Label>Cookies</Label><Textarea value={addCookies} onChange={(e) => setAddCookies(e.target.value)} placeholder="Paste cookies from browser DevTools" rows={4} className="bg-zinc-800 border-zinc-700 font-mono text-xs" /></div>
+              <div className="rounded-md bg-zinc-800/50 border border-zinc-700 p-3 text-xs text-zinc-400 space-y-2">
+                <p className="font-medium text-zinc-300">How to get cookies:</p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>Open <a href="https://jimeng.jianying.com" target="_blank" rel="noopener" className="text-blue-400 hover:underline">jimeng.jianying.com</a> and log in</li>
+                  <li>Press <kbd className="px-1 py-0.5 bg-zinc-700 rounded text-zinc-300">F12</kbd> to open DevTools</li>
+                  <li>Go to <span className="text-zinc-300">Application</span> tab &rarr; <span className="text-zinc-300">Cookies</span> &rarr; <span className="text-zinc-300">jimeng.jianying.com</span></li>
+                  <li>Select all cookies, right-click &rarr; <span className="text-zinc-300">Copy all</span></li>
+                  <li>Or go to <span className="text-zinc-300">Network</span> tab, click any request to jimeng.jianying.com, find <span className="text-zinc-300">Cookie</span> header, copy the full value</li>
+                </ol>
+                <p className="text-zinc-500">Format: <code className="text-zinc-400">name1=value1; name2=value2; ...</code></p>
+              </div>
+              <div><Label>Name</Label><Input value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="e.g. My Account" className="bg-zinc-800 border-zinc-700" /></div>
+              <div><Label>Cookies</Label><Textarea value={addCookies} onChange={(e) => setAddCookies(e.target.value)} placeholder="sessionid=abc123; passport_csrf_token=xyz789; ..." rows={4} className="bg-zinc-800 border-zinc-700 font-mono text-xs" /></div>
               <Button onClick={handleAdd} disabled={!addName || !addCookies}>Add Account</Button>
             </div>
           </DialogContent>
