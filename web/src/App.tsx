@@ -1,7 +1,28 @@
+import { Routes, Route, Navigate } from "react-router-dom";
+import { useAuth } from "@/hooks/use-auth";
+import AppLayout from "@/layouts/AppLayout";
+import Login from "@/pages/Login";
+import Dashboard from "@/pages/Dashboard";
+import Tasks from "@/pages/Tasks";
+import Accounts from "@/pages/Accounts";
+import ApiKeys from "@/pages/ApiKeys";
+
 export default function App() {
+  const { isAuthenticated } = useAuth();
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-50 flex items-center justify-center">
-      <h1 className="text-2xl font-bold">Seedance Dashboard</h1>
-    </div>
+    <Routes>
+      <Route
+        path="/login"
+        element={isAuthenticated ? <Navigate to="/dashboard" /> : <Login />}
+      />
+      <Route element={<AppLayout />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/tasks" element={<Tasks />} />
+        <Route path="/accounts" element={<Accounts />} />
+        <Route path="/api-keys" element={<ApiKeys />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/dashboard" />} />
+    </Routes>
   );
 }
