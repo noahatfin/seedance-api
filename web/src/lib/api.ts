@@ -1,4 +1,4 @@
-const API_BASE = "/api/v1";
+const API_BASE = "/v1";
 
 function getApiKey(): string | null {
   return localStorage.getItem("admin_api_key");
