@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from redis.asyncio import Redis
 
 from app.config import settings
@@ -58,5 +61,19 @@ def create_app(redis: Redis = None) -> FastAPI:
             await close_redis()
 
     app.include_router(router)
+
+    # Serve frontend static files if built
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "dist")
+    if os.path.isdir(static_dir):
+        assets_dir = os.path.join(static_dir, "assets")
+        if os.path.isdir(assets_dir):
+            app.mount("/assets", StaticFiles(directory=assets_dir), name="static")
+
+        @app.get("/{full_path:path}")
+        async def serve_spa(full_path: str):
+            file_path = os.path.join(static_dir, full_path)
+            if os.path.isfile(file_path):
+                return FileResponse(file_path)
+            return FileResponse(os.path.join(static_dir, "index.html"))
 
     return app
