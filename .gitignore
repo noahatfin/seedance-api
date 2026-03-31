@@ -9,3 +9,10 @@ build/
 .venv/
 venv/
 *.tmp
+
+# Browser testing artifacts
+.playwright-mcp/
+jimeng-*.png
+jimeng-*.md
+test_*.jpg
+test_*.png
