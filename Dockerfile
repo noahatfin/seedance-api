@@ -1,3 +1,12 @@
+# Stage 1: Build frontend
+FROM node:20-slim AS frontend
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+# Stage 2: Python runtime
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1
@@ -18,6 +27,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && playwright install --with-deps chromium
 
 COPY . .
+COPY --from=frontend /web/dist /app/web/dist
 
 EXPOSE 8000
 
