@@ -325,9 +325,18 @@ class JimengAutomation:
             };
         }""")
 
-        # Click the submit button
-        submit_btn = self._page.locator("button").filter(has=self._page.locator("svg")).last
-        await submit_btn.click()
+        # Click the submit button — it's the circular arrow button next to the credits display.
+        # It's disabled until prompt + references are provided, so we wait for it to be enabled.
+        # The submit button is inside the toolbar area, right after the credits count.
+        submit_btn = self._page.locator("[class*='submit']").or_(
+            self._page.locator("button:not([disabled])").filter(has=self._page.locator("svg[class*='arrow'], svg[class*='send']"))
+        ).last
+        try:
+            await submit_btn.click(timeout=5000)
+        except Exception:
+            # Fallback: find the last enabled button in the generation toolbar
+            toolbar_btns = self._page.locator("[class*='toolbar'] button:not([disabled]), [class*='input-area'] button:not([disabled])")
+            await toolbar_btns.last.click(timeout=5000)
 
         # Wait for task_id to be captured (up to 30 seconds)
         for _ in range(60):
