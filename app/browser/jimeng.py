@@ -293,7 +293,7 @@ class JimengAutomation:
             raise RuntimeError("Could not find duration combobox")
         await duration_combo.click()
         await self._page.wait_for_timeout(300)
-        await self._page.get_by_role("option", name=display_name).click()
+        await self._page.get_by_role("option", name=display_name, exact=True).click()
         await self._page.wait_for_timeout(300)
 
     async def click_generate_and_get_task_id(self) -> str:
