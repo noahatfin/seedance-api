@@ -302,21 +302,26 @@ class JimengAutomation:
         Installs a JS interceptor to capture the task ID from the submit response,
         then clicks the submit button and waits for the task ID.
         """
+        # Install JS interceptor to capture ALL jimeng API responses
         await self._page.evaluate("""() => {
             window.__jimeng_task_id = null;
+            window.__jimeng_responses = [];
             const origFetch = window.fetch;
             window.__origFetch = origFetch;
             window.fetch = async function(...args) {
                 const response = await origFetch.apply(this, args);
                 const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
-                if (url.includes('get_history_queue_info') || url.includes('generate')) {
+                if (url.includes('jimeng.jianying.com')) {
                     try {
                         const clone = response.clone();
                         const body = await clone.json();
+                        window.__jimeng_responses.push({url: url.split('?')[0], keys: body.data ? Object.keys(body.data) : []});
                         if (body.data) {
                             const ids = Object.keys(body.data);
-                            if (ids.length > 0 && !window.__jimeng_task_id) {
-                                window.__jimeng_task_id = ids[0];
+                            for (const id of ids) {
+                                if (/^\\d{10,}$/.test(id) && !window.__jimeng_task_id) {
+                                    window.__jimeng_task_id = id;
+                                }
                             }
                         }
                     } catch(e) {}
@@ -325,30 +330,49 @@ class JimengAutomation:
             };
         }""")
 
-        # Click the submit button — it's the circular arrow button next to the credits display.
-        # It's disabled until prompt + references are provided, so we wait for it to be enabled.
-        # The submit button is inside the toolbar area, right after the credits count.
+        # Click the submit button
         submit_btn = self._page.locator("[class*='submit']").or_(
             self._page.locator("button:not([disabled])").filter(has=self._page.locator("svg[class*='arrow'], svg[class*='send']"))
         ).last
         try:
             await submit_btn.click(timeout=5000)
         except Exception:
-            # Fallback: find the last enabled button in the generation toolbar
             toolbar_btns = self._page.locator("[class*='toolbar'] button:not([disabled]), [class*='input-area'] button:not([disabled])")
             await toolbar_btns.last.click(timeout=5000)
 
-        # Wait for task_id to be captured (up to 30 seconds)
+        # Wait for task_id from JS interceptor (up to 30 seconds)
         for _ in range(60):
             await self._page.wait_for_timeout(500)
             task_id = await self._page.evaluate("() => window.__jimeng_task_id")
             if task_id:
-                # Restore original fetch
                 await self._page.evaluate("() => { if (window.__origFetch) window.fetch = window.__origFetch; }")
                 return task_id
 
+        # Fallback: query the internal API for the latest task
         await self._page.evaluate("() => { if (window.__origFetch) window.fetch = window.__origFetch; }")
-        raise RuntimeError("Failed to capture task ID from submit response")
+        logger.warning("JS interceptor failed, falling back to API query for task ID")
+        cookies = await self._page.context.cookies()
+        api = JimengAPIClient(cookies)
+        try:
+            # Get latest history item - it should be the task we just submitted
+            async with httpx.AsyncClient(follow_redirects=True) as client:
+                cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
+                resp = await client.post(
+                    API_ENDPOINTS["get_history_by_ids"].replace("get_history_by_ids", "get_user_local_item_list"),
+                    headers={"Content-Type": "application/json", "Cookie": cookie_header, "Referer": JIMENG_URL},
+                    json={"offset": 0, "limit": 1, "type": 10},
+                    timeout=10.0,
+                )
+                data = resp.json()
+                if data.get("ret") == "0" and data.get("data", {}).get("list"):
+                    task_id = str(data["data"]["list"][0].get("history_record_id", ""))
+                    if task_id:
+                        logger.info("Got task ID from API fallback: %s", task_id)
+                        return task_id
+        except Exception as e:
+            logger.warning("API fallback also failed: %s", e)
+
+        raise RuntimeError("Failed to capture task ID")
 
     async def wait_for_result_via_api(self, task_id: str, timeout: int = 600) -> dict:
         """Poll internal API for result instead of watching the DOM."""
