@@ -348,30 +348,50 @@ class JimengAutomation:
                 await self._page.evaluate("() => { if (window.__origFetch) window.fetch = window.__origFetch; }")
                 return task_id
 
-        # Fallback: query the internal API for the latest task
+        # Fallback: wait for the generation to appear in the page, then extract task ID
+        # from the "详细信息" section or the queue polling that the page does automatically
         await self._page.evaluate("() => { if (window.__origFetch) window.fetch = window.__origFetch; }")
-        logger.warning("JS interceptor failed, falling back to API query for task ID")
-        cookies = await self._page.context.cookies()
-        api = JimengAPIClient(cookies)
-        try:
-            # Get latest history item - it should be the task we just submitted
-            async with httpx.AsyncClient(follow_redirects=True) as client:
-                cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
-                resp = await client.post(
-                    API_ENDPOINTS["get_history_by_ids"].replace("get_history_by_ids", "get_user_local_item_list"),
-                    headers={"Content-Type": "application/json", "Cookie": cookie_header, "Referer": JIMENG_URL},
-                    json={"offset": 0, "limit": 1, "type": 10},
-                    timeout=10.0,
-                )
-                data = resp.json()
-                if data.get("ret") == "0" and data.get("data", {}).get("list"):
-                    task_id = str(data["data"]["list"][0].get("history_record_id", ""))
-                    if task_id:
-                        logger.info("Got task ID from API fallback: %s", task_id)
-                        return task_id
-        except Exception as e:
-            logger.warning("API fallback also failed: %s", e)
+        logger.warning("JS interceptor failed, waiting for page to show generation status")
 
+        # Wait a bit for the page to start polling and show the new task
+        await self._page.wait_for_timeout(5000)
+
+        # Re-install interceptor to catch the automatic queue polling
+        await self._page.evaluate("""() => {
+            window.__jimeng_task_id = null;
+            const origFetch = window.fetch;
+            window.__origFetch2 = origFetch;
+            window.fetch = async function(...args) {
+                const response = await origFetch.apply(this, args);
+                const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
+                if (url.includes('jimeng.jianying.com')) {
+                    try {
+                        const clone = response.clone();
+                        const body = await clone.json();
+                        if (body.data) {
+                            for (const id of Object.keys(body.data)) {
+                                if (/^\\d{10,}$/.test(id)) {
+                                    window.__jimeng_task_id = id;
+                                }
+                            }
+                        }
+                    } catch(e) {}
+                }
+                return response;
+            };
+        }""")
+
+        # The page automatically polls get_history_queue_info every 30s
+        # Wait up to 40s for it to fire
+        for _ in range(80):
+            await self._page.wait_for_timeout(500)
+            task_id = await self._page.evaluate("() => window.__jimeng_task_id")
+            if task_id:
+                await self._page.evaluate("() => { if (window.__origFetch2) window.fetch = window.__origFetch2; }")
+                logger.info("Got task ID from second interceptor: %s", task_id)
+                return task_id
+
+        await self._page.evaluate("() => { if (window.__origFetch2) window.fetch = window.__origFetch2; }")
         raise RuntimeError("Failed to capture task ID")
 
     async def wait_for_result_via_api(self, task_id: str, timeout: int = 600) -> dict:
