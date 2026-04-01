@@ -51,6 +51,19 @@ class BrowserPool:
         page = await context.new_page()
         try:
             await page.goto(JIMENG_URL, wait_until="domcontentloaded", timeout=30000)
+            await page.wait_for_timeout(3000)
+            # Dismiss any popup modals (e.g. Jianying binding promo)
+            for _ in range(3):
+                modal = page.locator(".lv-modal-wrapper")
+                if await modal.count() == 0:
+                    break
+                close_btn = modal.first.locator("[class*='close']").first
+                if await close_btn.count() > 0:
+                    await close_btn.click()
+                    await page.wait_for_timeout(500)
+                    logger.info("Dismissed popup modal for account %s", account["id"])
+                else:
+                    break
         except Exception:
             logger.warning("Failed to load Jimeng page for account %s", account["id"])
 
