@@ -282,7 +282,15 @@ class JimengAutomation:
 
     async def set_duration(self, duration: int) -> None:
         display_name = DURATION_OPTIONS[duration]
-        duration_combo = self._page.get_by_role("combobox").filter(has_text="s")
+        # Match the duration combobox by looking for current value pattern (e.g. "4s", "5s", "10s")
+        duration_combo = None
+        for d in DURATION_OPTIONS.values():
+            candidate = self._page.get_by_role("combobox").filter(has_text=d)
+            if await candidate.count() == 1:
+                duration_combo = candidate
+                break
+        if duration_combo is None:
+            raise RuntimeError("Could not find duration combobox")
         await duration_combo.click()
         await self._page.wait_for_timeout(300)
         await self._page.get_by_role("option", name=display_name).click()
