@@ -11,7 +11,7 @@ def mock_page():
     chain_mock.click = AsyncMock()
     chain_mock.fill = AsyncMock()
     chain_mock.set_input_files = AsyncMock()
-    chain_mock.count = AsyncMock(return_value=0)
+    chain_mock.count = AsyncMock(return_value=1)
     chain_mock.wait_for = AsyncMock()
     chain_mock.first = AsyncMock()
     chain_mock.first.get_attribute = AsyncMock(return_value=None)
@@ -64,6 +64,11 @@ class TestJimengAutomation:
         mock_page.get_by_role.assert_any_call("option", name="10s")
 
     async def test_check_login(self, mock_page):
+        # Override count to return 0 for login check (not logged in)
+        login_mock = AsyncMock()
+        login_mock.count = AsyncMock(return_value=0)
+        mock_page.get_by_text = MagicMock(return_value=login_mock)
+
         auto = JimengAutomation(mock_page)
         result = await auto.check_login()
         mock_page.get_by_text.assert_called_with("基础会员")
