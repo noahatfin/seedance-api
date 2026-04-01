@@ -48,11 +48,11 @@ This starts four containers: `api` (FastAPI on port 8000), `worker` (Celery + Pl
 **Step 3 — Add a Jimeng account and create an API key:**
 
 ```bash
-# Add a Jimeng account (paste your cookies as a JSON string)
+# Add a Jimeng account (see Cookie Setup Guide below)
 curl -X POST http://localhost:8000/v1/admin/accounts \
   -H "Authorization: Bearer your-secure-admin-key" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Account 1", "cookies": "[{\"name\":\"SESSION\",\"value\":\"...\"}]"}'
+  -d '{"name": "Account 1", "cookies": "sessionid=abc123; passport_csrf_token=xyz789"}'
 
 # Create a user API key
 curl -X POST http://localhost:8000/v1/admin/api-keys \
@@ -65,43 +65,22 @@ The API is now available at `http://localhost:8000`. The admin dashboard is at `
 
 ---
 
-## Development Setup
+## Dashboard
 
-Requirements: Python 3.12, Node.js 20, Redis.
+The admin dashboard is served at `http://localhost:8000/dashboard` when the frontend is built (it is built automatically in the Docker image).
 
-```bash
-# Clone and set up Python environment
-git clone https://github.com/your-org/seedance-api.git
-cd seedance-api
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+It provides:
+- Live account pool status and credit balances
+- Task queue overview (pending, processing, completed, failed counts)
+- API key management (create and revoke)
+- Account management (add, update cookies, remove)
 
-# Install Playwright browser
-playwright install chromium
-
-# Build the frontend (optional, for admin dashboard)
-cd web && npm ci && npm run build && cd ..
-
-# Copy environment file
-cp .env.example .env
-
-# Run the API server
-uvicorn app.main:create_app --factory --reload
-
-# In a separate terminal, run the Celery worker
-celery -A app.worker.celery_app worker --loglevel=info
-
-# In a separate terminal, run the Celery beat scheduler
-celery -A app.worker.celery_app beat --loglevel=info
-
-# Run the test suite
-pytest tests/ -v
-```
+Log in with your `ADMIN_API_KEY`.
 
 ---
 
-## API Reference
+<details>
+<summary><h2>API Reference</h2></summary>
 
 All endpoints (except admin) require a Bearer token in the `Authorization` header:
 
@@ -180,19 +159,6 @@ curl http://localhost:8000/v1/generations/gen_abc123 \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-**Response (pending/processing):**
-
-```json
-{
-  "id": "gen_abc123",
-  "status": "processing",
-  "model": "seedance-2.0-fast",
-  "mode": "universal",
-  "prompt": "A cat dancing on a table",
-  "created_at": "2026-03-30T12:00:00Z"
-}
-```
-
 **Response (completed):**
 
 ```json
@@ -234,155 +200,39 @@ curl "http://localhost:8000/v1/generations?limit=20&offset=0&status=completed" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-**Query parameters:**
-
 | Parameter | Default | Description |
 |---|---|---|
 | `limit` | `20` | Max results to return |
 | `offset` | `0` | Pagination offset |
-| `status` | — | Filter by status: `pending`, `processing`, `completed`, `failed` |
+| `status` | — | Filter: `pending`, `processing`, `completed`, `failed` |
 
 ---
 
-### POST /v1/admin/accounts
+### Admin Endpoints
 
-Add a Jimeng account to the pool. Requires admin key.
+All require `Authorization: Bearer YOUR_ADMIN_KEY`.
 
-```bash
-curl -X POST http://localhost:8000/v1/admin/accounts \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Account 1", "cookies": "[{\"name\":\"SESSION\",\"value\":\"abc...\"}]"}'
-```
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/v1/admin/accounts` | Add a Jimeng account (`{"name": "...", "cookies": "..."}`) |
+| `GET` | `/v1/admin/accounts` | List all accounts |
+| `DELETE` | `/v1/admin/accounts/{id}` | Remove an account |
+| `POST` | `/v1/admin/accounts/{id}/cookies` | Update cookies (`{"cookies": "..."}`) |
+| `GET` | `/v1/admin/accounts/{id}/health` | Check account health |
+| `POST` | `/v1/admin/api-keys` | Create API key (`{"name": "..."}`) |
+| `GET` | `/v1/admin/api-keys` | List all keys |
+| `DELETE` | `/v1/admin/api-keys/{id}` | Revoke a key |
+| `GET` | `/v1/admin/stats` | Dashboard statistics |
+| `GET` | `/v1/admin/tasks` | List all tasks (across all keys) |
 
-**Request body:**
-
-| Field | Type | Description |
-|---|---|---|
-| `name` | string | Human-readable label for this account |
-| `cookies` | string | JSON array of cookie objects exported from the browser |
-
----
-
-### GET /v1/admin/accounts
-
-List all accounts in the pool. Requires admin key.
-
-```bash
-curl http://localhost:8000/v1/admin/accounts \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY"
-```
+</details>
 
 ---
 
-### DELETE /v1/admin/accounts/{id}
+<details>
+<summary><h2>Webhooks</h2></summary>
 
-Remove an account from the pool. Requires admin key.
-
-```bash
-curl -X DELETE http://localhost:8000/v1/admin/accounts/acc_xyz \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY"
-```
-
----
-
-### POST /v1/admin/accounts/{id}/cookies
-
-Update the cookies for an existing account (e.g. after re-login). Requires admin key.
-
-```bash
-curl -X POST http://localhost:8000/v1/admin/accounts/acc_xyz/cookies \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"cookies": "[{\"name\":\"SESSION\",\"value\":\"new-value\"}]"}'
-```
-
----
-
-### POST /v1/admin/api-keys
-
-Create a new API key. Requires admin key.
-
-```bash
-curl -X POST http://localhost:8000/v1/admin/api-keys \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "My App"}'
-```
-
-**Response:**
-
-```json
-{
-  "id": "key_abc123",
-  "name": "My App",
-  "key": "sk-live-xxxxxxxxxxxxxxxx",
-  "created_at": "2026-03-30T12:00:00Z"
-}
-```
-
-The `key` value is only returned once at creation time.
-
----
-
-### GET /v1/admin/api-keys
-
-List all API keys. Requires admin key.
-
-```bash
-curl http://localhost:8000/v1/admin/api-keys \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY"
-```
-
----
-
-### DELETE /v1/admin/api-keys/{id}
-
-Revoke an API key. Requires admin key.
-
-```bash
-curl -X DELETE http://localhost:8000/v1/admin/api-keys/key_abc123 \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY"
-```
-
----
-
-### GET /v1/admin/stats
-
-Get aggregate dashboard statistics. Requires admin key.
-
-```bash
-curl http://localhost:8000/v1/admin/stats \
-  -H "Authorization: Bearer YOUR_ADMIN_KEY"
-```
-
-**Response:**
-
-```json
-{
-  "accounts": {
-    "total": 3,
-    "healthy": 2,
-    "unhealthy": 1,
-    "low_credits": 0
-  },
-  "credits": {
-    "total": 4500
-  },
-  "tasks": {
-    "pending": 2,
-    "processing": 1,
-    "completed": 847,
-    "failed": 12
-  }
-}
-```
-
----
-
-## Webhooks
-
-When `webhook_url` is provided on a generation request, the API will POST a signed JSON payload to that URL when the task completes (successfully or with failure).
+When `webhook_url` is provided on a generation request, the API will POST a signed JSON payload to that URL when the task completes.
 
 **Payload:**
 
@@ -397,7 +247,7 @@ Events: `generation.completed`, `generation.failed`
 
 **Signature verification:**
 
-The request includes an `X-Webhook-Signature` header containing `sha256=<hex>`. Verify it by computing `HMAC-SHA256(payload_body, webhook_secret)`:
+The request includes an `X-Webhook-Signature` header containing `sha256=<hex>`. Verify it:
 
 ```python
 import hashlib, hmac
@@ -407,23 +257,12 @@ def verify_signature(body: str, secret: str, header: str) -> bool:
     return hmac.compare_digest(expected, header)
 ```
 
----
-
-## Dashboard
-
-The admin dashboard is served at `http://localhost:8000/dashboard` when the frontend is built (it is built automatically in the Docker image).
-
-It provides:
-- Live account pool status and credit balances
-- Task queue overview (pending, processing, completed, failed counts)
-- API key management (create and revoke)
-- Account management (add, update cookies, remove)
-
-Log in with your `ADMIN_API_KEY`.
+</details>
 
 ---
 
-## Configuration
+<details>
+<summary><h2>Configuration</h2></summary>
 
 All configuration is via environment variables (or a `.env` file):
 
@@ -431,10 +270,10 @@ All configuration is via environment variables (or a `.env` file):
 |---|---|---|
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection URL |
 | `API_SECRET_KEY` | `change-me-in-production` | Application secret key |
-| `ADMIN_API_KEY` | `admin-secret-key` | Master key for all admin endpoints and dashboard login |
-| `JIMENG_ACCOUNTS` | `[]` | JSON array of accounts to pre-load on startup (alternative to API) |
-| `BROWSER_POOL_SIZE` | `3` | Number of concurrent browser instances in the pool |
-| `TASK_TIMEOUT` | `300` | Max seconds to wait for a generation before marking it failed |
+| `ADMIN_API_KEY` | `admin-secret-key` | Master key for admin endpoints and dashboard |
+| `JIMENG_ACCOUNTS` | `[]` | JSON array of accounts to pre-load on startup |
+| `BROWSER_POOL_SIZE` | `3` | Number of concurrent browser instances |
+| `TASK_TIMEOUT` | `300` | Max seconds to wait for a generation |
 
 **Minimal `.env` for production:**
 
@@ -446,9 +285,12 @@ BROWSER_POOL_SIZE=3
 TASK_TIMEOUT=300
 ```
 
+</details>
+
 ---
 
-## How It Works
+<details>
+<summary><h2>How It Works</h2></summary>
 
 The hybrid approach keeps submission reliable through the browser while using fast internal API polling for results:
 
@@ -476,50 +318,55 @@ Client → POST /v1/generations → Celery task queued
                          Webhook dispatched (if configured)
 ```
 
+</details>
+
 ---
 
-## Cookie Setup Guide
+<details>
+<summary><h2>Cookie Setup Guide</h2></summary>
 
 Jimeng uses browser session cookies for authentication. Follow these steps to export them:
 
-1. Open [jimeng.jianying.com](https://jimeng.jianying.com) in Chrome or Edge and log in with your ByteDance / TikTok account.
+1. Open [jimeng.jianying.com](https://jimeng.jianying.com) in Chrome or Edge and log in.
 
 2. Navigate to the video generation page: `https://jimeng.jianying.com/ai-tool/generate?workspace=0&type=video`
 
-3. Open DevTools (`F12`) and go to the **Application** tab → **Cookies** → `https://jimeng.jianying.com`.
+3. Open DevTools (`F12`) and go to the **Network** tab.
 
-4. Install the [EditThisCookie](https://chrome.google.com/webstore/detail/editthiscookie) extension, click the extension icon, and choose **Export** (the `[...]` JSON format).
+4. Click any request to `jimeng.jianying.com`, find the **Cookie** request header, and copy the full value.
 
-5. Copy the exported JSON array and paste it as the `cookies` field when calling `POST /v1/admin/accounts`.
+5. Paste it as the `cookies` field when adding an account:
+
+```bash
+curl -X POST http://localhost:8000/v1/admin/accounts \
+  -H "Authorization: Bearer YOUR_ADMIN_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "My Account", "cookies": "sessionid=abc123; passport_csrf_token=xyz789; ..."}'
+```
+
+Or use the Dashboard: **Accounts → Add Account** (includes a step-by-step guide).
 
 **Notes:**
-- Cookies typically expire after 30 days of inactivity. Use `POST /v1/admin/accounts/{id}/cookies` to refresh them.
-- The health check task runs on a schedule and will mark accounts `unhealthy` when cookies expire.
+- Cookies typically expire after 30 days. Use the Dashboard or API to refresh them.
+- The health check runs every 30 minutes and marks expired accounts as `unhealthy`.
 - Accounts with `low_credits` status will not be assigned new tasks.
+
+</details>
 
 ---
 
-## Deployment
+<details>
+<summary><h2>Deployment</h2></summary>
 
 ### Docker (recommended)
 
 ```bash
-# Clone the repo
-git clone https://github.com/your-org/seedance-api.git
+git clone https://github.com/noahatfin/seedance-api.git
 cd seedance-api
-
-# Configure
 cp .env.example .env
-# Edit .env
-
-# Build and start
+# Edit .env with your settings
 docker compose up -d
-
-# View logs
-docker compose logs -f api worker
 ```
-
-The `docker compose` stack includes:
 
 | Service | Description |
 |---|---|
@@ -531,16 +378,58 @@ The `docker compose` stack includes:
 ### Railway
 
 1. Create a new project on [Railway](https://railway.app) and add a Redis plugin.
-2. Deploy the repo. Railway will detect the `Dockerfile` and build automatically.
-3. Create four services from the same repo — for `worker` and `beat`, override the start command:
+2. Deploy the repo — Railway detects the `Dockerfile` automatically.
+3. Create four services from the same repo. Override start commands for `worker` and `beat`:
    - `worker`: `supervisord -c supervisord.conf`
    - `beat`: `celery -A app.worker.celery_app beat --loglevel=info`
-4. Set the environment variables listed in the Configuration section above.
-5. Set `REDIS_URL` to the Railway-provided Redis connection string.
+4. Set environment variables and `REDIS_URL` from the Railway Redis plugin.
 
 ### Scaling
 
-To handle more concurrent generations, increase `BROWSER_POOL_SIZE` and add more Jimeng accounts. Each browser instance can process one video at a time. Multiple `worker` replicas can share the same Redis queue.
+Increase `BROWSER_POOL_SIZE` and add more Jimeng accounts. Each browser instance handles one video at a time. Multiple `worker` replicas can share the same Redis queue.
+
+</details>
+
+---
+
+<details>
+<summary><h2>Development Setup</h2></summary>
+
+Requirements: Python 3.12, Node.js 20, Redis.
+
+```bash
+git clone https://github.com/noahatfin/seedance-api.git
+cd seedance-api
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Install Playwright browser
+playwright install chromium
+
+# Build the frontend (optional, for admin dashboard)
+cd web && npm ci && npm run build && cd ..
+
+# Copy environment file
+cp .env.example .env
+
+# Start Redis
+docker run -d -p 6379:6379 redis:7-alpine
+
+# Run the API server
+uvicorn app.main:create_app --factory --reload
+
+# In a separate terminal, run the Celery worker
+celery -A app.worker.celery_app worker --loglevel=info
+
+# In a separate terminal, run the Celery beat scheduler
+celery -A app.worker.celery_app beat --loglevel=info
+
+# Run the test suite
+pytest tests/ -v
+```
+
+</details>
 
 ---
 
