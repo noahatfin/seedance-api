@@ -264,10 +264,20 @@ class JimengAutomation:
 
     async def set_aspect_ratio(self, ratio: str) -> None:
         display_name = ASPECT_RATIO_OPTIONS[ratio]
-        ratio_button = self._page.get_by_role("button", name=ratio)
+        # Click the ratio button to open the tooltip with radio options
+        ratio_button = self._page.get_by_role("button", name=ratio).or_(
+            self._page.get_by_role("button", name="自动匹配")
+        )
         await ratio_button.click()
-        await self._page.wait_for_timeout(300)
-        await self._page.get_by_role("radio", name=display_name).click()
+        await self._page.wait_for_timeout(500)
+        # The radio inputs are hidden; click the visible label wrapper instead
+        # The tooltip contains a radiogroup with labeled items
+        label = self._page.locator(f"label:has-text('{display_name}'), [class*='radio']:has-text('{display_name}')")
+        if await label.count() > 0:
+            await label.first.click()
+        else:
+            # Fallback: use force click on the radio
+            await self._page.get_by_role("radio", name=display_name).click(force=True)
         await self._page.wait_for_timeout(300)
 
     async def set_duration(self, duration: int) -> None:
