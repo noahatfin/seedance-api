@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     admin_api_key: str = "admin-secret-key"
     jimeng_accounts: str = "[]"
     browser_pool_size: int = 3
-    task_timeout: int = 300
+    task_timeout: int = 900
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
