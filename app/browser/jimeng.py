@@ -219,7 +219,7 @@ class JimengAutomation:
         try:
             async with self._page.expect_file_chooser() as fc_info:
                 await self._page.get_by_text("参考内容", exact=True).click()
-            file_chooser = fc_info.value
+            file_chooser = await fc_info.value
             await file_chooser.set_files(file_paths)
             await self._page.wait_for_timeout(2000)
         finally:
@@ -234,7 +234,7 @@ class JimengAutomation:
         try:
             async with self._page.expect_file_chooser() as fc_info:
                 await self._page.get_by_text("首帧", exact=True).click()
-            file_chooser = fc_info.value
+            file_chooser = await fc_info.value
             await file_chooser.set_files(file_paths)
             await self._page.wait_for_timeout(2000)
         finally:
@@ -249,7 +249,7 @@ class JimengAutomation:
         try:
             async with self._page.expect_file_chooser() as fc_info:
                 await self._page.get_by_text("尾帧", exact=True).click()
-            file_chooser = fc_info.value
+            file_chooser = await fc_info.value
             await file_chooser.set_files(file_paths)
             await self._page.wait_for_timeout(2000)
         finally:
