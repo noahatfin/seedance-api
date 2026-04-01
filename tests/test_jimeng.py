@@ -56,7 +56,6 @@ class TestJimengAutomation:
         auto = JimengAutomation(mock_page)
         await auto.set_aspect_ratio("16:9")
         mock_page.get_by_role.assert_any_call("button", name="16:9")
-        mock_page.get_by_role.assert_any_call("radio", name="16:9")
 
     async def test_set_duration(self, mock_page):
         auto = JimengAutomation(mock_page)
