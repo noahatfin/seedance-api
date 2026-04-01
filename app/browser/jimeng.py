@@ -131,6 +131,24 @@ class JimengAutomation:
     def __init__(self, page):
         self._page = page
 
+    async def dismiss_modals(self) -> None:
+        """Dismiss any popup modals (e.g. Jianying binding promo) that block interaction."""
+        try:
+            modal = self._page.locator(".lv-modal-wrapper")
+            for _ in range(3):  # Handle up to 3 stacked modals
+                if await modal.count() == 0:
+                    break
+                close_btn = modal.first.locator("[class*='close']").first
+                if await close_btn.count() > 0:
+                    await close_btn.click()
+                    await self._page.wait_for_timeout(500)
+                else:
+                    # Try pressing Escape as fallback
+                    await self._page.keyboard.press("Escape")
+                    await self._page.wait_for_timeout(500)
+        except Exception:
+            logger.debug("No modals to dismiss")
+
     async def select_model(self, model: str) -> None:
         display_name = MODEL_OPTIONS[model]
         model_combo = self._page.get_by_role("combobox").filter(has_text="Seedance")
@@ -361,6 +379,7 @@ class JimengAutomation:
         For 'smart_multi_frame' mode: pass reference_images.
         """
         try:
+            await self.dismiss_modals()
             await self.select_model(model)
             await self.select_mode(mode)
 
