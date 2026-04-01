@@ -189,7 +189,7 @@ class JimengAutomation:
                 file_paths.append(tmp.name)
                 tmp_files.append(tmp.name)
             else:
-                async with httpx.AsyncClient() as client:
+                async with httpx.AsyncClient(follow_redirects=True) as client:
                     resp = await client.get(src, timeout=30.0)
                     resp.raise_for_status()
                     ext = "png" if "png" in src else "jpg"
