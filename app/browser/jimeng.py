@@ -297,38 +297,35 @@ class JimengAutomation:
         await self._page.wait_for_timeout(300)
 
     async def click_generate_and_get_task_id(self) -> str:
-        """Click generate and intercept the response to extract task_id.
+        """Click generate and capture the task ID using Playwright's response listener.
 
-        Installs a JS interceptor to capture the task ID from the submit response,
-        then clicks the submit button and waits for the task ID.
+        Uses page.on('response') to intercept network responses containing task IDs,
+        which is more reliable than JS fetch injection.
         """
-        # Install JS interceptor to capture ALL jimeng API responses
-        await self._page.evaluate("""() => {
-            window.__jimeng_task_id = null;
-            window.__jimeng_responses = [];
-            const origFetch = window.fetch;
-            window.__origFetch = origFetch;
-            window.fetch = async function(...args) {
-                const response = await origFetch.apply(this, args);
-                const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
-                if (url.includes('jimeng.jianying.com')) {
-                    try {
-                        const clone = response.clone();
-                        const body = await clone.json();
-                        window.__jimeng_responses.push({url: url.split('?')[0], keys: body.data ? Object.keys(body.data) : []});
-                        if (body.data) {
-                            const ids = Object.keys(body.data);
-                            for (const id of ids) {
-                                if (/^\\d{10,}$/.test(id) && !window.__jimeng_task_id) {
-                                    window.__jimeng_task_id = id;
-                                }
-                            }
-                        }
-                    } catch(e) {}
-                }
-                return response;
-            };
-        }""")
+        import asyncio
+        import re
+
+        captured_task_id = None
+
+        async def on_response(response):
+            nonlocal captured_task_id
+            if captured_task_id:
+                return
+            url = response.url
+            if "jimeng.jianying.com" not in url:
+                return
+            try:
+                body = await response.json()
+                if isinstance(body, dict) and body.get("data") and isinstance(body["data"], dict):
+                    for key in body["data"].keys():
+                        if re.match(r"^\d{10,}$", key):
+                            captured_task_id = key
+                            logger.info("Captured task ID from response: %s", key)
+                            return
+            except Exception:
+                pass
+
+        self._page.on("response", on_response)
 
         # Click the submit button
         submit_btn = self._page.locator("[class*='submit']").or_(
@@ -340,59 +337,15 @@ class JimengAutomation:
             toolbar_btns = self._page.locator("[class*='toolbar'] button:not([disabled]), [class*='input-area'] button:not([disabled])")
             await toolbar_btns.last.click(timeout=5000)
 
-        # Wait for task_id from JS interceptor (up to 30 seconds)
-        for _ in range(60):
-            await self._page.wait_for_timeout(500)
-            task_id = await self._page.evaluate("() => window.__jimeng_task_id")
-            if task_id:
-                await self._page.evaluate("() => { if (window.__origFetch) window.fetch = window.__origFetch; }")
-                return task_id
+        # Wait for task_id to be captured (up to 60 seconds — page polls every ~30s)
+        for _ in range(120):
+            if captured_task_id:
+                self._page.remove_listener("response", on_response)
+                return captured_task_id
+            await asyncio.sleep(0.5)
 
-        # Fallback: wait for the generation to appear in the page, then extract task ID
-        # from the "详细信息" section or the queue polling that the page does automatically
-        await self._page.evaluate("() => { if (window.__origFetch) window.fetch = window.__origFetch; }")
-        logger.warning("JS interceptor failed, waiting for page to show generation status")
-
-        # Wait a bit for the page to start polling and show the new task
-        await self._page.wait_for_timeout(5000)
-
-        # Re-install interceptor to catch the automatic queue polling
-        await self._page.evaluate("""() => {
-            window.__jimeng_task_id = null;
-            const origFetch = window.fetch;
-            window.__origFetch2 = origFetch;
-            window.fetch = async function(...args) {
-                const response = await origFetch.apply(this, args);
-                const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
-                if (url.includes('jimeng.jianying.com')) {
-                    try {
-                        const clone = response.clone();
-                        const body = await clone.json();
-                        if (body.data) {
-                            for (const id of Object.keys(body.data)) {
-                                if (/^\\d{10,}$/.test(id)) {
-                                    window.__jimeng_task_id = id;
-                                }
-                            }
-                        }
-                    } catch(e) {}
-                }
-                return response;
-            };
-        }""")
-
-        # The page automatically polls get_history_queue_info every 30s
-        # Wait up to 40s for it to fire
-        for _ in range(80):
-            await self._page.wait_for_timeout(500)
-            task_id = await self._page.evaluate("() => window.__jimeng_task_id")
-            if task_id:
-                await self._page.evaluate("() => { if (window.__origFetch2) window.fetch = window.__origFetch2; }")
-                logger.info("Got task ID from second interceptor: %s", task_id)
-                return task_id
-
-        await self._page.evaluate("() => { if (window.__origFetch2) window.fetch = window.__origFetch2; }")
-        raise RuntimeError("Failed to capture task ID")
+        self._page.remove_listener("response", on_response)
+        raise RuntimeError("Failed to capture task ID from network responses")
 
     async def wait_for_result_via_api(self, task_id: str, timeout: int = 600) -> dict:
         """Poll internal API for result instead of watching the DOM."""
