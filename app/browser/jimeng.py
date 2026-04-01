@@ -159,7 +159,16 @@ class JimengAutomation:
 
     async def select_mode(self, mode: str) -> None:
         display_name = MODE_OPTIONS[mode]
-        mode_combo = self._page.get_by_role("combobox").filter(has_text="全能参考|首尾帧|智能多帧")
+        # The mode combobox shows one of: 全能参考, 首尾帧, 智能多帧
+        # Try each possible current text to find the right combobox
+        mode_combo = None
+        for label in MODE_OPTIONS.values():
+            candidate = self._page.get_by_role("combobox").filter(has_text=label)
+            if await candidate.count() > 0:
+                mode_combo = candidate.first
+                break
+        if mode_combo is None:
+            raise RuntimeError("Could not find mode combobox")
         await mode_combo.click()
         await self._page.wait_for_timeout(500)
         await self._page.get_by_role("option", name=display_name).click()
