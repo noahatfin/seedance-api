@@ -60,7 +60,7 @@ class TestJimengAutomation:
     async def test_set_duration(self, mock_page):
         auto = JimengAutomation(mock_page)
         await auto.set_duration(10)
-        mock_page.get_by_role.assert_any_call("option", name="10s")
+        mock_page.get_by_role.assert_any_call("option", name="10s", exact=True)
 
     async def test_check_login(self, mock_page):
         # Override count to return 0 for login check (not logged in)
