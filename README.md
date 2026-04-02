@@ -1,24 +1,53 @@
 # Seedance API
 
-A SaaS REST API that exposes ByteDance's [Jimeng](https://jimeng.jianying.com) Seedance video generation as a standard HTTP API. Since Jimeng has no public API, this project uses Playwright browser automation to drive the web interface, combined with internal API polling to retrieve results.
+Open-source REST API for [ByteDance Jimeng](https://jimeng.jianying.com) **Seedance 2.0 / 2.0 Fast** video generation. Wraps the Jimeng web interface via Playwright browser automation + internal API polling — no official API needed.
 
-![License](https://img.shields.io/badge/license-MIT-blue) ![Python](https://img.shields.io/badge/python-3.12-blue) ![Tests](https://img.shields.io/badge/tests-74-green) ![Docker](https://img.shields.io/badge/docker-compose-blue)
+![License](https://img.shields.io/badge/license-MIT-blue) ![Python](https://img.shields.io/badge/python-3.12-blue) ![Tests](https://img.shields.io/badge/tests-74-green) ![Docker](https://img.shields.io/badge/docker-compose-blue) ![E2E](https://img.shields.io/badge/E2E-verified-brightgreen)
 
 ---
 
 ## Features
 
-- 🎬 **Video generation via REST API** — submit, poll, and retrieve generated video URLs
+- 🎬 **Video generation via REST API** — submit image + prompt, get video URL back
 - 🤖 **Five Seedance models** — 2.0, 2.0 Fast, 1.5 Pro, 1.0, 1.0 Fast
 - 🖼️ **Three reference modes** — Universal (全能参考), First & Last Frame (首尾帧), Smart Multi-Frame (智能多帧)
 - 📐 **Six aspect ratios** — 21:9, 16:9, 4:3, 1:1, 3:4, 9:16
 - ⏱️ **Configurable duration** — 4 to 15 seconds
+- 📹 **Multi-resolution output** — 360p, 480p, 720p, and origin quality video URLs
 - 🔗 **Webhook callbacks** — HMAC-SHA256 signed payloads on completion or failure
-- 📹 **Multi-resolution URLs** — 360p, 480p, 720p, and origin quality
-- 🏊 **Account pool** — multiple Jimeng accounts with cookie-based auth and health monitoring
-- 🔑 **API key management** — create, list, and revoke API keys via admin endpoints
-- 🖥️ **Admin dashboard** — React + shadcn/ui, dark mode, real-time stats
-- 🐳 **Single-command deployment** — `docker compose up` starts all four services
+- 🏊 **Account pool** — multiple Jimeng accounts with cookie rotation and health monitoring
+- 🔑 **API key management** — create, list, and revoke keys for your users
+- 🖥️ **Admin dashboard** — React + shadcn/ui, dark mode, real-time monitoring
+- 🐳 **Single-command deployment** — `docker compose up` runs everything
+
+### Supported Models
+
+| Model | API value | Speed | Quality |
+|-------|-----------|-------|---------|
+| Seedance 2.0 Fast | `seedance-2.0-fast` | Fast | Good |
+| Seedance 2.0 | `seedance-2.0` | Slow | Best |
+| Seedance 1.5 Pro | `seedance-1.5-pro` | Medium | Good + audio |
+| Seedance 1.0 | `seedance-1.0` | Slow | High |
+| Seedance 1.0 Fast | `seedance-1.0-fast` | Fast | Good |
+
+### API at a Glance
+
+```bash
+# Submit a video generation
+curl -X POST http://localhost:8000/v1/generations \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "seedance-2.0-fast",
+    "prompt": "A cat dancing on a table",
+    "reference_images": ["https://example.com/cat.jpg"],
+    "duration": 5
+  }'
+
+# Poll for result
+curl http://localhost:8000/v1/generations/gen_abc123 \
+  -H "Authorization: Bearer YOUR_API_KEY"
+```
 
 ---
 
